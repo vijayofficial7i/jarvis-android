@@ -35,6 +35,62 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure Maven Central Mirror Fallback if Rate-Limited
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://repo.maven.apache.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.16/com.google.devtools.ksp.gradle.plugin-2.3.16.pom || echo "000")
+          echo "Maven Central probe HTTP status: $STATUS"
+          if [ "$STATUS" != "200" ]; then
+            mkdir -p ~/.gradle/init.d
+            cat <<'EOF' > ~/.gradle/init.d/ci-cache-redirector.gradle
+          allprojects {
+              buildscript {
+                  repositories.all { repo ->
+                      if (repo instanceof MavenArtifactRepository) {
+                          def u = repo.url.toString()
+                          if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                              repo.url = uri("https://cache-redirector.jetbrains.com/maven-central")
+                          } else if (u.startsWith("https://plugins.gradle.org/m2")) {
+                              repo.url = uri("https://cache-redirector.jetbrains.com/plugins.gradle.org/m2")
+                          }
+                      }
+                  }
+              }
+              repositories.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                          repo.url = uri("https://cache-redirector.jetbrains.com/maven-central")
+                      } else if (u.startsWith("https://plugins.gradle.org/m2")) {
+                          repo.url = uri("https://cache-redirector.jetbrains.com/plugins.gradle.org/m2")
+                      }
+                  }
+              }
+          }
+          gradle.settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                          repo.url = uri("https://cache-redirector.jetbrains.com/maven-central")
+                      } else if (u.startsWith("https://plugins.gradle.org/m2")) {
+                          repo.url = uri("https://cache-redirector.jetbrains.com/plugins.gradle.org/m2")
+                      }
+                  }
+              }
+              settings.dependencyResolutionManagement.repositories.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                          repo.url = uri("https://cache-redirector.jetbrains.com/maven-central")
+                      } else if (u.startsWith("https://plugins.gradle.org/m2")) {
+                          repo.url = uri("https://cache-redirector.jetbrains.com/plugins.gradle.org/m2")
+                      }
+                  }
+              }
+          }
+          EOF
+          fi
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
